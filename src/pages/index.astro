@@ -3,6 +3,7 @@ import Layout from '../layouts/Layout.astro'
 import Card from '../components/Card.astro'
 import Radio from '../components/Radio.astro'
 import TimeControls from '../components/TimeControls.astro'
+import LoadingSpinner from '../components/LoadingSpinner.astro'
 import VimClutch from '../assets/vim-clutch.jpg'
 import Keyboard from '../assets/keyboard.jpeg'
 import CableHolder from '../assets/cable-holder.webp'
@@ -18,6 +19,7 @@ import GitHub from '../assets/github.svg'
 
 <Layout title="Adrian's stuff.">
   <main>
+    <LoadingSpinner />
     <div id="canvas-container"></div>
     <header class="scene-intro">
       <h1>Adrian's stuff.</h1>
@@ -373,6 +375,27 @@ function init() {
     world.allowSleep = true;
     world.defaultContactMaterial.friction = 0.55;
     world.defaultContactMaterial.restitution = 0.12;
+
+    const loaderEl = document.getElementById('scene-loader');
+    let loaderDismissed = false;
+    const dismissLoader = () => {
+        if (loaderDismissed || !loaderEl) return;
+        loaderDismissed = true;
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                loaderEl.classList.add('is-hidden');
+                loaderEl.addEventListener('transitionend', () => loaderEl.remove(), { once: true });
+                window.setTimeout(() => loaderEl.remove(), 600);
+            });
+        });
+    };
+
+    const prevOnLoad = THREE.DefaultLoadingManager.onLoad;
+    THREE.DefaultLoadingManager.onLoad = () => {
+        prevOnLoad?.();
+        dismissLoader();
+    };
+    window.setTimeout(dismissLoader, 2500);
 
     room = createRoom(scene, world, renderer);
     radio = createRadio(scene, world, renderer);

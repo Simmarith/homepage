@@ -1,0 +1,301 @@
+<aside class="time-controls" aria-label="Room time of day">
+  <div class="time-header">
+    <div class="time-readout">
+      <span id="time-icon" class="time-icon" aria-hidden="true">
+        <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+        </svg>
+        <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+      </span>
+      <span id="time-clock" class="time-clock">--:--</span>
+      <span id="time-phase" class="time-phase">Day</span>
+    </div>
+    <button
+      id="time-system"
+      type="button"
+      class="time-system-btn"
+      aria-pressed="true"
+      title="Sync room lighting with your system clock"
+    >
+      System
+    </button>
+    <button
+      id="time-expand"
+      type="button"
+      class="time-expand-btn"
+      aria-expanded="false"
+      aria-controls="time-drawer"
+      aria-label="Adjust room time of day"
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6 9l6 6 6-6" />
+      </svg>
+    </button>
+  </div>
+
+  <div id="time-drawer" class="time-drawer">
+    <label class="time-slider-row">
+      <span class="visually-hidden">Time of day (hours)</span>
+      <input
+        id="time-slider"
+        type="range"
+        min="0"
+        max="23.95"
+        step="0.05"
+        value="12"
+        aria-label="Room time of day"
+      />
+    </label>
+    <div class="time-presets" role="group" aria-label="Quick time presets">
+      <button type="button" data-hour="6.35">Dawn</button>
+      <button type="button" data-hour="13">Noon</button>
+      <button type="button" data-hour="18.6">Sunset</button>
+      <button type="button" data-hour="23">Night</button>
+    </div>
+  </div>
+</aside>
+
+<style>
+  .time-controls {
+    position: fixed;
+    top: max(1.25rem, env(safe-area-inset-top));
+    right: max(1.25rem, env(safe-area-inset-right));
+    z-index: 100;
+    width: 232px;
+    padding: 0.65rem 0.8rem 0.7rem;
+    border: 1px solid #736653;
+    border-radius: 8px;
+    background: #26231ee6;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 16px #0004;
+    color: #ece2d0;
+    font-family: 'Trebuchet MS', system-ui, sans-serif;
+    user-select: none;
+  }
+
+  .time-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+  }
+
+  .time-readout {
+    display: flex;
+    align-items: center;
+    gap: 0.42rem;
+    min-width: 0;
+  }
+
+  .time-icon {
+    display: grid;
+    place-items: center;
+    color: #f4cc83;
+    flex-shrink: 0;
+  }
+
+  .time-icon .icon-moon {
+    display: none;
+  }
+
+  .time-controls[data-night='true'] .time-icon {
+    color: #a8c7f2;
+  }
+
+  .time-controls[data-night='true'] .time-icon .icon-sun {
+    display: none;
+  }
+
+  .time-controls[data-night='true'] .time-icon .icon-moon {
+    display: block;
+  }
+
+  .time-clock {
+    font-size: 0.92rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    color: #f5ecdc;
+  }
+
+  .time-phase {
+    font-size: 0.7rem;
+    color: #c6bdaa;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .time-system-btn {
+    padding: 0.24rem 0.5rem;
+    border: 1px solid #736653;
+    border-radius: 999px;
+    background: #363129;
+    color: #cfc5b2;
+    font: 600 0.68rem 'Trebuchet MS', system-ui, sans-serif;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  }
+
+  .time-system-btn:hover {
+    background: #474036;
+    color: #f5ecdc;
+  }
+
+  .time-system-btn[aria-pressed='true'] {
+    border-color: #b7edb1;
+    background: #283d30;
+    color: #c8f5c2;
+  }
+
+  .time-expand-btn {
+    display: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid #736653;
+    border-radius: 6px;
+    background: #363129;
+    color: #e1d6c2;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .time-expand-btn svg {
+    transition: transform 180ms ease;
+  }
+
+  .time-expand-btn[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+
+  .time-drawer {
+    display: grid;
+    gap: 0.5rem;
+    margin-top: 0.58rem;
+  }
+
+  .time-slider-row {
+    display: flex;
+    align-items: center;
+  }
+
+  #time-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 8px;
+    margin: 0;
+    border-radius: 999px;
+    border: 1px solid #595043;
+    background: linear-gradient(
+      90deg,
+      #101b33 0%,
+      #1a2b4d 18%,
+      #e28f5d 27%,
+      #77b4e0 38%,
+      #599fd6 54%,
+      #e8b87d 70%,
+      #df6e42 79%,
+      #27355c 88%,
+      #101b33 100%
+    );
+    cursor: pointer;
+  }
+
+  #time-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    border: 2px solid #26231e;
+    background: #f5ecdc;
+    box-shadow: 0 1px 4px #0007;
+    cursor: grab;
+  }
+
+  #time-slider::-moz-range-thumb {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    border: 2px solid #26231e;
+    background: #f5ecdc;
+    box-shadow: 0 1px 4px #0007;
+    cursor: grab;
+  }
+
+  .time-presets {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.3rem;
+  }
+
+  .time-presets button {
+    padding: 0.25rem 0.2rem;
+    border: 1px solid #595043;
+    border-radius: 5px;
+    background: #332e27;
+    color: #d7cebc;
+    font: 600 0.67rem 'Trebuchet MS', system-ui, sans-serif;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  }
+
+  .time-presets button:hover {
+    background: #474036;
+    border-color: #8f8069;
+    color: #fff8ea;
+  }
+
+  .time-system-btn:focus-visible,
+  .time-expand-btn:focus-visible,
+  .time-presets button:focus-visible,
+  #time-slider:focus-visible {
+    outline: 3px solid #b7edb1;
+    outline-offset: 3px;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (max-width: 600px) {
+    .time-controls {
+      top: max(0.85rem, env(safe-area-inset-top));
+      right: max(0.85rem, env(safe-area-inset-right));
+      width: auto;
+      min-width: 148px;
+      padding: 0.5rem 0.65rem;
+    }
+
+    .time-phase {
+      display: none;
+    }
+
+    .time-expand-btn {
+      display: grid;
+    }
+
+    .time-drawer {
+      display: none;
+      width: 210px;
+    }
+
+    .time-controls[data-expanded='true'] .time-drawer {
+      display: grid;
+    }
+  }
+</style>

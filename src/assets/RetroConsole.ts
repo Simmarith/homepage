@@ -1,22 +1,48 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { grainTexture } from './SceneMaterials';
+import { createContactShadow, createMoldedPlasticMaterial } from './SceneMaterials';
 import { TABLE_TOP } from './Room';
 import type { CartridgeProject } from './Cartridge';
 
-export function createRetroConsole(scene: THREE.Scene, world: CANNON.World) {
+export function createRetroConsole(scene: THREE.Scene, world: CANNON.World, renderer: THREE.WebGLRenderer) {
   const object = new THREE.Group();
   object.name = 'Project console and CRT';
   scene.add(object);
-  const grain = grainTexture();
-  grain.repeat.set(6, 6);
-  const shell = new THREE.MeshStandardMaterial({ color: 0xc9c8b9, roughness: 0.65, bumpMap: grain, bumpScale: 0.008 });
-  const charcoal = new THREE.MeshStandardMaterial({ color: 0x393e40, roughness: 0.62, bumpMap: grain, bumpScale: 0.006 });
-  const black = new THREE.MeshStandardMaterial({ color: 0x151d20, roughness: 0.8 });
-  const red = new THREE.MeshStandardMaterial({ color: 0x924646, roughness: 0.5 });
+
+  const shell = createMoldedPlasticMaterial(renderer, {
+    color: 0xcac8b8,
+    roughness: 0.52,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.44,
+    seed: 173,
+    repeat: 5,
+  });
+  const charcoal = createMoldedPlasticMaterial(renderer, {
+    color: 0x353a3c,
+    roughness: 0.5,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.4,
+    seed: 191,
+    repeat: 6,
+  });
+  const black = createMoldedPlasticMaterial(renderer, {
+    color: 0x161d20,
+    roughness: 0.64,
+    clearcoat: 0.08,
+    seed: 223,
+    repeat: 4,
+  });
+  const red = createMoldedPlasticMaterial(renderer, {
+    color: 0x994242,
+    roughness: 0.36,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.25,
+    seed: 239,
+    repeat: 3,
+  });
   const glow = new THREE.MeshBasicMaterial({ color: 0x8ef0cb, transparent: true, opacity: 0, toneMapped: false });
-  const power = new THREE.MeshStandardMaterial({ color: 0x566356, emissive: 0x000000 });
+  const power = new THREE.MeshStandardMaterial({ color: 0x566356, emissive: 0x000000, roughness: 0.25 });
 
   function box(name: string, size: [number, number, number], position: [number, number, number], material: THREE.Material, radius = 0.04) {
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(...size, 3, radius), material);
@@ -35,6 +61,12 @@ export function createRetroConsole(scene: THREE.Scene, world: CANNON.World) {
   const consoleX = -1.7;
   const consoleZ = -0.35;
   const top = TABLE_TOP + 0.65;
+
+  // Soft contact grounding shadows on the walnut tabletop
+  const consoleShadow = createContactShadow(3.05, 2.25, 0.44, 'rect');
+  consoleShadow.position.set(consoleX, TABLE_TOP + 0.005, consoleZ);
+  object.add(consoleShadow);
+
   box('Console lower shell', [2.65, 0.28, 1.85], [consoleX, TABLE_TOP + 0.18, consoleZ], charcoal);
   box('Console top shell', [2.65, 0.38, 1.85], [consoleX, TABLE_TOP + 0.46, consoleZ], shell, 0.08);
   // A real gap between the raised rails makes the connector disappear into the slot.
@@ -54,6 +86,10 @@ export function createRetroConsole(scene: THREE.Scene, world: CANNON.World) {
 
   const tvX = 1.65;
   const tvZ = -2.65;
+  const tvShadow = createContactShadow(3.6, 2.2, 0.48, 'rect');
+  tvShadow.position.set(tvX, TABLE_TOP + 0.005, tvZ + 0.15);
+  object.add(tvShadow);
+
   box('CRT foot', [2.8, 0.17, 1.25], [tvX, TABLE_TOP + 0.085, tvZ], black);
   box('CRT front cabinet', [3.85, 3.05, 0.55], [tvX, TABLE_TOP + 1.65, -2.05], charcoal, 0.16);
   // Picture tubes narrow toward the electron gun behind the wide glass face.
@@ -84,9 +120,10 @@ export function createRetroConsole(scene: THREE.Scene, world: CANNON.World) {
   collider([2.3, 1.85, 1.45], [tvX, TABLE_TOP + 1.65, -3.05]);
   for (let i = 0; i < 9; i++) box('CRT speaker vent', [0.09, 0.02, 0.016], [tvX + 1.7, TABLE_TOP + 0.7 + i * 0.08, -1.758], black, 0.003);
   for (const y of [TABLE_TOP + 2.05, TABLE_TOP + 1.55]) {
-    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.1, 24), shell);
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.115, 0.1, 24), shell);
     knob.position.set(tvX + 1.7, y, -1.73);
     knob.rotation.x = Math.PI / 2;
+    knob.castShadow = knob.receiveShadow = true;
     object.add(knob);
   }
 
@@ -99,7 +136,9 @@ export function createRetroConsole(scene: THREE.Scene, world: CANNON.World) {
   const context = canvas.getContext('2d')!;
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const screenMaterial = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
+
   // A gently bowed face catches the shape of a glass picture tube.
   const geometry = new THREE.PlaneGeometry(screenWidth, screenHeight, 32, 24);
   const positions = geometry.attributes.position;
@@ -113,18 +152,53 @@ export function createRetroConsole(scene: THREE.Scene, world: CANNON.World) {
   screen.name = 'CRT project screen';
   screen.position.copy(screenCenter);
   object.add(screen);
-  const screenLight = new THREE.PointLight(0x8ef0cb, 0, 4, 2);
-  screenLight.position.copy(screenCenter).add(new THREE.Vector3(0, 0, 0.5));
+
+  // Glossy curved glass reflection layer over the CRT phosphor tube
+  const crtGlass = new THREE.Mesh(
+    geometry,
+    new THREE.MeshPhysicalMaterial({
+      color: 0xdff5ee,
+      transparent: true,
+      opacity: 0.11,
+      roughness: 0.07,
+      metalness: 0.05,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      reflectivity: 0.9,
+      depthWrite: false,
+    })
+  );
+  crtGlass.name = 'CRT curved glass face';
+  crtGlass.position.copy(screenCenter).add(new THREE.Vector3(0, 0, 0.006));
+  object.add(crtGlass);
+
+  const screenLight = new THREE.PointLight(0x8ef0cb, 0.5, 6.2, 1.8);
+  screenLight.position.copy(screenCenter).add(new THREE.Vector3(0, 0, 0.6));
   object.add(screenLight);
 
-  const cablePoints = [new THREE.Vector3(consoleX + 1.2, TABLE_TOP + 0.2, consoleZ - 0.7), new THREE.Vector3(0.2, TABLE_TOP + 0.08, -1.4), new THREE.Vector3(3.7, TABLE_TOP + 0.08, -1.5), new THREE.Vector3(3.25, TABLE_TOP + 0.5, -2.65)];
-  const cable = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cablePoints), 32, 0.035, 8, false), black);
+  const cablePoints = [
+    new THREE.Vector3(consoleX + 1.2, TABLE_TOP + 0.2, consoleZ - 0.7),
+    new THREE.Vector3(0.2, TABLE_TOP + 0.06, -1.4),
+    new THREE.Vector3(3.7, TABLE_TOP + 0.06, -1.5),
+    new THREE.Vector3(3.25, TABLE_TOP + 0.5, -2.65),
+  ];
+  const cable = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cablePoints), 32, 0.035, 10, false), black);
   cable.name = 'Console video cable';
+  cable.castShadow = cable.receiveShadow = true;
   object.add(cable);
 
   let currentProject: CartridgeProject | null = null;
   let image: HTMLImageElement | null = null;
   let imageVersion = 0;
+  let nightFactor = 0;
+
+  function updateScreenLight() {
+    const base = currentProject ? 2.4 : 0.45;
+    const nightBoost = currentProject ? 1.55 : 2.6;
+    screenLight.intensity = THREE.MathUtils.lerp(base, base * nightBoost, nightFactor);
+    power.emissiveIntensity = currentProject ? THREE.MathUtils.lerp(1.2, 2.2, nightFactor) : 0;
+  }
+
   function textLines(text: string, x: number, y: number, width: number, lineHeight: number) {
     let line = '';
     for (const word of text.split(' ')) {
@@ -192,7 +266,7 @@ export function createRetroConsole(scene: THREE.Scene, world: CANNON.World) {
     image = null;
     const version = ++imageVersion;
     power.emissive.setHex(project ? 0x75c7ad : 0x000000);
-    screenLight.intensity = project ? 2.5 : 0.4;
+    updateScreenLight();
     drawScreen();
     if (!project) return;
     const artwork = new Image();
@@ -206,14 +280,22 @@ export function createRetroConsole(scene: THREE.Scene, world: CANNON.World) {
   setProject(null);
 
   return {
-    object, screenCenter, screenWidth, screenHeight, setProject,
+    object,
+    screenCenter,
+    screenWidth,
+    screenHeight,
+    setProject,
+    setNightFactor(nextNightFactor: number) {
+      nightFactor = nextNightFactor;
+      updateScreenLight();
+    },
     slotPosition: new THREE.Vector3(consoleX, top + 0.53, consoleZ - 0.25),
     slotPlane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -(top + 0.13)),
     isNearSlot(point: THREE.Vector3) {
       return Math.abs(point.x - consoleX) < 1 && Math.abs(point.z - (consoleZ - 0.25)) < 0.65;
     },
     setSlotGlow(dragging: boolean, ready = false) {
-      glow.opacity = dragging ? ready ? 1 : 0.4 : 0;
+      glow.opacity = dragging ? ready ? 1 : 0.45 : 0;
       glow.color.setHex(ready ? 0xb7ffe2 : 0x8ef0cb);
     },
     screenPoint(x: number, y: number) {

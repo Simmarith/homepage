@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { grainTexture } from './SceneMaterials';
+import {
+  createBrushedMetalMaterial,
+  createMoldedPlasticMaterial,
+  createPaperNormalTexture,
+} from './SceneMaterials';
 
 export interface CartridgeProject {
   image: string;
@@ -33,22 +37,32 @@ export function createCartridgeFactory(renderer: THREE.WebGLRenderer) {
   const frontGeometry = shellGeometry(0.1);
   const rearGeometry = shellGeometry(0.1);
   const seamGeometry = shellGeometry(0.012);
-  const grain = grainTexture(128, 42);
-  grain.repeat.set(7, 7);
-  const plastic = new THREE.MeshPhysicalMaterial({
-    color: 0xb7b8b1, roughness: 0.57, metalness: 0,
-    bumpMap: grain, bumpScale: 0.007, clearcoat: 0.12, clearcoatRoughness: 0.55,
+
+  const plastic = createMoldedPlasticMaterial(renderer, {
+    color: 0xb7b8af,
+    roughness: 0.5,
+    metalness: 0.0,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.44,
+    seed: 42,
+    repeat: 7,
+    normalScale: 0.2,
   });
-  const gold = new THREE.MeshPhysicalMaterial({
-    color: 0xc6a04d, roughness: 0.4, metalness: 0.7,
-    bumpMap: grain, bumpScale: 0.004, clearcoat: 0.18, clearcoatRoughness: 0.4,
+  const gold = createMoldedPlasticMaterial(renderer, {
+    color: 0xc8a14c,
+    roughness: 0.34,
+    metalness: 0.78,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.3,
+    seed: 61,
+    repeat: 6,
+    normalScale: 0.14,
   });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x373a35, roughness: 0.85 });
-  const silver = new THREE.MeshStandardMaterial({ color: 0x999e98, roughness: 0.34, metalness: 0.8 });
-  const copper = new THREE.MeshStandardMaterial({ color: 0xd1af5c, roughness: 0.28, metalness: 0.8 });
-  const board = new THREE.MeshStandardMaterial({ color: 0x315443, roughness: 0.8 });
-  const paperGrain = grainTexture(128, 83);
-  paperGrain.repeat.set(4, 4);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2f332e, roughness: 0.78 });
+  const silver = createBrushedMetalMaterial(renderer, { color: 0xa4a9a2, roughness: 0.3, metalness: 0.85, seed: 88 });
+  const copper = createBrushedMetalMaterial(renderer, { color: 0xd6b057, roughness: 0.24, metalness: 0.88, seed: 94 });
+  const board = new THREE.MeshStandardMaterial({ color: 0x2c523f, roughness: 0.72 });
+  const paperNormal = createPaperNormalTexture(renderer, 83);
   const loader = new THREE.TextureLoader();
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const ridgeGeometry = new RoundedBoxGeometry(0.095, 0.02, 0.017, 1, 0.006);
@@ -152,8 +166,12 @@ export function createCartridgeFactory(renderer: THREE.WebGLRenderer) {
       texture.dispose();
     });
     const label = add(new THREE.PlaneGeometry(0.964, 1.044), new THREE.MeshPhysicalMaterial({
-      map: labelTexture, roughness: 0.72, bumpMap: paperGrain, bumpScale: 0.002,
-      clearcoat: 0.08, clearcoatRoughness: 0.75,
+      map: labelTexture,
+      roughness: 0.62,
+      normalMap: paperNormal,
+      normalScale: new THREE.Vector2(0.14, 0.14),
+      clearcoat: 0.16,
+      clearcoatRoughness: 0.58,
     }), 0, 0.025, 0.150);
     label.name = 'Printed project label';
     label.castShadow = false;
@@ -189,7 +207,12 @@ export function createCartridgeFactory(renderer: THREE.WebGLRenderer) {
     for (let x = 30; x < 355; x += 6) backContext.fillRect(x, 235, x % 4 ? 2 : 4, 42);
     const backTexture = new THREE.CanvasTexture(backCanvas);
     backTexture.colorSpace = THREE.SRGBColorSpace;
-    const backLabel = add(new THREE.PlaneGeometry(0.85, 0.71), new THREE.MeshStandardMaterial({ map: backTexture, roughness: 0.9 }), 0, 0.02, -0.135);
+    const backLabel = add(new THREE.PlaneGeometry(0.85, 0.71), new THREE.MeshStandardMaterial({
+      map: backTexture,
+      roughness: 0.85,
+      normalMap: paperNormal,
+      normalScale: new THREE.Vector2(0.12, 0.12),
+    }), 0, 0.02, -0.135);
     backLabel.rotation.y = Math.PI;
     backLabel.castShadow = false;
     return cartridge;

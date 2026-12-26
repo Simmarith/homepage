@@ -2,6 +2,7 @@
 import Layout from '../layouts/Layout.astro'
 import Card from '../components/Card.astro'
 import Radio from '../components/Radio.astro'
+import TimeControls from '../components/TimeControls.astro'
 import VimClutch from '../assets/vim-clutch.jpg'
 import Keyboard from '../assets/keyboard.jpeg'
 import CableHolder from '../assets/cable-holder.webp'
@@ -27,6 +28,7 @@ import GitHub from '../assets/github.svg'
       <span class="touch-hint">Tap a cartridge to load. Or drag it into the glowing console slot.</span>
     </p>
     <Radio />
+    <TimeControls />
     
     <p id="slot-hint" role="status" hidden>Release to insert cartridge</p>
     <div id="project-panel" role="dialog" aria-modal="true" aria-labelledby="panel-title" aria-describedby="panel-body" tabindex="-1" hidden>
@@ -124,7 +126,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as CANNON from 'cannon-es';
 import { createRadio } from '../assets/Radio';
 import { createRetroConsole } from '../assets/RetroConsole';
-import { createRoom, TABLE_TOP, FLOOR_HEIGHT } from '../assets/Room';
+import { createRoom, TABLE_TOP, FLOOR_HEIGHT, type RoomController } from '../assets/Room';
+import { formatHour, getSystemTimeHour, normalizeHour, shortestHourDelta } from '../assets/TimeOfDay';
 import { createCartridgeFactory, CARTRIDGE_HALF_EXTENTS, type CartridgeProject } from '../assets/Cartridge';
 import VimClutchTexture from '../assets/vim-clutch.jpg';
 import CableHolderTexture from '../assets/cable-holder.webp';
@@ -155,11 +158,21 @@ let isDragging = false;
 let activePointerId: number | null = null;
 let activePointerType = '';
 let radio: ReturnType<typeof createRadio>;
+let room: RoomController;
 let pressedPowerButton = false;
 let dragVelocity = new THREE.Vector3();
 let lastDragTime = 0;
 let cameraFramingScale = 1;
 let lastFrameTime = performance.now();
+const startTime = performance.now();
+
+let timeMode: 'system' | 'manual' = 'system';
+let displayedHour = getSystemTimeHour();
+let targetHour = displayedHour;
+let isScrubbingTime = false;
+let lastFormattedTime = '';
+let lastPhase = '';
+let lastLightingTheme: 'dark' | 'light' | '' = '';
 
 type ViewMode = 'table' | 'inserting' | 'screen' | 'returning';
 let viewMode: ViewMode = 'table';
@@ -361,10 +374,12 @@ function init() {
     world.defaultContactMaterial.friction = 0.55;
     world.defaultContactMaterial.restitution = 0.12;
 
-    createRoom(scene, world, renderer);
-    radio = createRadio(scene, world);
-    consoleStation = createRetroConsole(scene, world);
+    room = createRoom(scene, world, renderer);
+    radio = createRadio(scene, world, renderer);
+    consoleStation = createRetroConsole(scene, world, renderer);
     createCartridges();
+    setupTimeControls();
+    applyLighting(0);
     animate();
 
     renderer.domElement.addEventListener('pointerdown', onPointerDown, true);
@@ -397,6 +412,102 @@ function init() {
             }
         }
     });
+}
+
+function setupTimeControls() {
+    const controlsEl = document.querySelector('.time-controls') as HTMLElement | null;
+    const slider = document.getElementById('time-slider') as HTMLInputElement | null;
+    const systemBtn = document.getElementById('time-system') as HTMLButtonElement | null;
+    const expandBtn = document.getElementById('time-expand') as HTMLButtonElement | null;
+    if (!controlsEl || !slider || !systemBtn) return;
+
+    const syncButtons = () => {
+        systemBtn.setAttribute('aria-pressed', String(timeMode === 'system'));
+    };
+
+    slider.value = displayedHour.toFixed(2);
+    syncButtons();
+
+    slider.addEventListener('pointerdown', () => { isScrubbingTime = true; });
+    window.addEventListener('pointerup', () => { isScrubbingTime = false; });
+    window.addEventListener('pointercancel', () => { isScrubbingTime = false; });
+    slider.addEventListener('change', () => { isScrubbingTime = false; });
+
+    slider.addEventListener('input', () => {
+        timeMode = 'manual';
+        targetHour = normalizeHour(Number(slider.value));
+        displayedHour = targetHour;
+        syncButtons();
+    });
+
+    systemBtn.addEventListener('click', () => {
+        timeMode = 'system';
+        targetHour = getSystemTimeHour();
+        syncButtons();
+    });
+
+    controlsEl.querySelectorAll<HTMLButtonElement>('.time-presets button').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const preset = Number(btn.dataset.hour);
+            if (!Number.isFinite(preset)) return;
+            timeMode = 'manual';
+            targetHour = normalizeHour(preset);
+            syncButtons();
+        });
+    });
+
+    if (expandBtn) {
+        expandBtn.addEventListener('click', () => {
+            const expanded = controlsEl.dataset.expanded === 'true';
+            controlsEl.dataset.expanded = String(!expanded);
+            expandBtn.setAttribute('aria-expanded', String(!expanded));
+        });
+    }
+}
+
+function applyLighting(dt: number) {
+    if (timeMode === 'system') {
+        targetHour = getSystemTimeHour();
+    }
+    if (!isScrubbingTime && dt > 0) {
+        const delta = shortestHourDelta(displayedHour, targetHour);
+        if (Math.abs(delta) < 0.002) {
+            displayedHour = targetHour;
+        } else {
+            const factor = 1 - Math.exp(-dt * 5.5);
+            displayedHour = normalizeHour(displayedHour + delta * factor);
+        }
+    }
+
+    const elapsedSeconds = (performance.now() - startTime) / 1000;
+    const state = room.updateTimeOfDay(displayedHour, elapsedSeconds);
+    radio.setNightFactor(state.nightFactor);
+    consoleStation.setNightFactor(state.nightFactor);
+
+    const formatted = formatHour(displayedHour);
+    if (formatted !== lastFormattedTime) {
+        lastFormattedTime = formatted;
+        const clockEl = document.getElementById('time-clock');
+        if (clockEl) clockEl.textContent = formatted;
+        if (!isScrubbingTime) {
+            const slider = document.getElementById('time-slider') as HTMLInputElement | null;
+            if (slider) slider.value = displayedHour.toFixed(2);
+        }
+    }
+    if (state.phase !== lastPhase) {
+        lastPhase = state.phase;
+        const phaseEl = document.getElementById('time-phase');
+        if (phaseEl) phaseEl.textContent = state.phase;
+    }
+
+    const theme: 'dark' | 'light' = state.isDark ? 'dark' : 'light';
+    if (theme !== lastLightingTheme) {
+        lastLightingTheme = theme;
+        const mainEl = document.querySelector('main');
+        if (mainEl) mainEl.dataset.lighting = theme;
+        const controlsEl = document.querySelector('.time-controls') as HTMLElement | null;
+        if (controlsEl) controlsEl.dataset.night = String(state.isDark);
+    }
 }
 
 function onWindowResize() {
@@ -604,8 +715,10 @@ function animate() {
     
     // Update physics
     const now = performance.now();
-    world.step(1 / 60, Math.min((now - lastFrameTime) / 1000, 0.1), 6);
+    const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+    world.step(1 / 60, dt, 6);
     lastFrameTime = now;
+    applyLighting(dt);
     
     // Smooth transitions for selected cartridge
     if (selectedObject && selectedObject.userData.originalY !== undefined) {
@@ -681,6 +794,7 @@ init();
       text-align: left;
       color: #263b37;
       pointer-events: none;
+      transition: color 350ms ease, text-shadow 350ms ease;
 
       h1 {
         margin: 0;
@@ -705,6 +819,20 @@ init();
       color: #344b41;
       font-size: 0.75rem;
       pointer-events: none;
+      transition: background-color 350ms ease, color 350ms ease;
+    }
+
+    &[data-lighting='dark'] {
+      .scene-intro {
+        color: #ebe4d4;
+        text-shadow: 0 2px 10px #0008;
+      }
+
+      .scene-hint {
+        background: #23201ce6;
+        color: #dcd4c3;
+        border: 1px solid #595043;
+      }
     }
 
     .touch-hint { display: none; }
@@ -720,7 +848,7 @@ init();
     }
 
     &.screen-open {
-      .scene-intro, .scene-hint, :global(.radio-controls) { visibility: hidden; }
+      .scene-intro, .scene-hint, :global(.radio-controls), :global(.time-controls) { visibility: hidden; }
       #canvas-container { pointer-events: none; }
     }
 
